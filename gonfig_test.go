@@ -305,3 +305,29 @@ func Test_getFromCustomEnvVariables_should_find_and_parse_JSONArray(t *testing.T
 	}
 
 }
+
+func TestGetConfNestedEnvironmentVariables(t *testing.T) {
+	var conf struct {
+		Nested struct {
+			Field string `env:"GONFIG_NESTED_FIELD"`
+			Port  int    `env:"GONFIG_NESTED_PORT"`
+		} `env:"GONFIG_NESTED"`
+	}
+	t.Setenv("GONFIG_NESTED", "")
+	t.Setenv("GONFIG_NESTED_FIELD", "child")
+	t.Setenv("GONFIG_NESTED_PORT", "")
+	if err := GetConf("", &conf); err != nil {
+		t.Fatal(err)
+	}
+	if conf.Nested.Field != "child" {
+		t.Errorf("nested field = %q, want child", conf.Nested.Field)
+	}
+
+	t.Setenv("GONFIG_NESTED", `{"Field":"parent","Port":123}`)
+	if err := GetConf("", &conf); err != nil {
+		t.Fatal(err)
+	}
+	if conf.Nested.Field != "child" || conf.Nested.Port != 123 {
+		t.Errorf("unexpected nested configuration: %+v", conf.Nested)
+	}
+}

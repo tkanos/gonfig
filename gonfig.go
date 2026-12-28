@@ -58,33 +58,30 @@ func getFromYAML(filename string, configuration interface{}) (err error) {
 }
 
 func getFromEnvVariables(configuration interface{}) {
-	typ := reflect.TypeOf(configuration)
-	// if a pointer to a struct is passed, get the type of the dereferenced object
-	if typ.Kind() == reflect.Ptr {
-		typ = typ.Elem()
+	s := reflect.Indirect(reflect.ValueOf(configuration))
+	if s.Kind() != reflect.Struct {
+		return
 	}
 
-	for i := 0; i < typ.NumField(); i++ {
-		p := typ.Field(i)
-
-		// check if we've got a field name override for the environment
-		tagContent := p.Tag.Get(envTagName)
-		value := ""
-		if len(tagContent) > 0 {
-			value = os.Getenv(tagContent)
-		} else {
-			value = os.Getenv(p.Name)
+	for i := 0; i < s.NumField(); i++ {
+		field := s.Field(i)
+		if !field.CanSet() {
+			continue
+		}
+		p := s.Type().Field(i)
+		if !p.Anonymous {
+			name := p.Tag.Get(envTagName)
+			if name == "" {
+				name = p.Name
+			}
+			if value := os.Getenv(name); value != "" {
+				setValue(field, value)
+			}
 		}
 
-		if !p.Anonymous && len(value) > 0 {
-			// struct
-			s := reflect.ValueOf(configuration).Elem()
-
-			if s.Kind() == reflect.Struct {
-				// exported field
-				f := s.FieldByName(p.Name)
-				setValue(f, value)
-			}
+		// Apply individual overrides after any JSON value for the parent.
+		if field.Kind() == reflect.Struct {
+			getFromEnvVariables(field.Addr().Interface())
 		}
 	}
 }
